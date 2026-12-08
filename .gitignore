@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+dist/
+npm-debug.log*
+
+# ChromaDB
+Backend/chroma_db/
+
+# Local source data
+Backend/data/raw/*
+Backend/data/cleaned/*
+Backend/data/processed/*
+
+# Keep directory placeholders
+!Backend/data/raw/.gitkeep
+!Backend/data/raw/web_pages/
+Backend/data/raw/web_pages/*
+!Backend/data/raw/web_pages/.gitkeep
+!Backend/data/raw/pdfs/
+Backend/data/raw/pdfs/*
+!Backend/data/raw/pdfs/.gitkeep
+!Backend/data/cleaned/.gitkeep
+!Backend/data/processed/.gitkeep
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
