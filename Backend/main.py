@@ -1,21 +1,50 @@
 from http import HTTPStatus
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from sqlalchemy.engine import Engine
 
 from api import chat, documents, health, sessions
 from config.settings import settings
+from database.connection import (
+    create_session_factory,
+    create_tables,
+    engine as default_database_engine,
+)
 from utils.logger import configure_logging, get_logger
 
 configure_logging()
 logger = get_logger(__name__)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="CampusRAG API", version=settings.app_version)
+def create_app(database_engine: Engine | None = None) -> FastAPI:
+    app_database_engine = (
+        database_engine if database_engine is not None else default_database_engine
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        try:
+            create_tables(app_database_engine)
+        except Exception as exc:
+            logger.warning("Database tables could not be created: %s", type(exc).__name__)
+        yield
+
+    app = FastAPI(
+        title="CampusRAG API",
+        version=settings.app_version,
+        lifespan=lifespan,
+    )
+    app.state.database_engine = app_database_engine
+    app.state.database_session_factory = (
+        create_session_factory(app_database_engine)
+        if app_database_engine is not None
+        else None
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
