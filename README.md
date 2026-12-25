@@ -971,9 +971,10 @@ Install PostgreSQL, then create a database and user:
 ```sql
 CREATE USER campusrag WITH PASSWORD 'choose_a_password';
 CREATE DATABASE campusrag OWNER campusrag;
+CREATE DATABASE campusrag_test OWNER campusrag;
 ```
 
-Put the same values in `DATABASE_URL` in `.env`. During early development tables are created automatically at startup; if the team adopts Alembic migrations later, this step will change.
+Put the main connection in `DATABASE_URL` and the separate test connection in `TEST_DATABASE_URL` in `.env`. Tests never use `DATABASE_URL`. During early development tables are created automatically at startup; if the team adopts Alembic migrations later, this step will change.
 
 ### 4. Optional: Tesseract OCR (scanned PDFs only)
 
@@ -1052,6 +1053,7 @@ CHUNK_OVERLAP=120
 
 # --- PostgreSQL ---
 DATABASE_URL=postgresql+psycopg://campusrag:CHANGE_ME@localhost:5432/campusrag
+TEST_DATABASE_URL=postgresql+psycopg://campusrag:CHANGE_ME@localhost:5432/campusrag_test
 
 # --- API ---
 CORS_ORIGINS=http://localhost:5173

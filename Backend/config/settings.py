@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     chunk_size: int = 800
     chunk_overlap: int = 120
     database_url: SecretStr | None = None
+    test_database_url: SecretStr | None = None
     cors_origins: Annotated[str, StringConstraints(strip_whitespace=True)] = (
         "http://localhost:5173"
     )
