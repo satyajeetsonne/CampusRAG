@@ -535,13 +535,15 @@ Metadata is **never dropped** at any step. Citations are built from the metadata
 
 ## 8. API Endpoints Reference
 
-> All endpoints below are **Planned**. Base path: `/api`. Interactive docs will be available at `/docs` (FastAPI Swagger UI) once the backend exists.
+> Base path: `/api`. `/api/health` is implemented; the other endpoints remain planned. Interactive docs are available at `/docs` when the backend is running.
 
 ### Health
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
-| GET | `/api/health` | Backend, database and vector store status |
+| GET | `/api/health` | Backend application status and version |
+
+API errors use a consistent JSON shape: `{"code": "...", "message": "..."}`. Validation and unexpected server errors do not expose submitted values or internal details.
 
 ### Chat
 
