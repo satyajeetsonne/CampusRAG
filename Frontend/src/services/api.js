@@ -94,6 +94,9 @@ async function request(path, { method = 'GET', body, client = false, admin = fal
   if (!response.ok) {
     const fallback = `Request failed (${response.status}).`
     const message = errorMessage(data?.detail ?? data?.message, fallback)
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent('campusrag-admin-unauthorized'))
+    }
     throw new ApiError(
       message,
       data?.code ?? `HTTP_${response.status}`,
