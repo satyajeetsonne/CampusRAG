@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine
@@ -110,3 +111,224 @@ def test_health_reports_database_down_without_crashing(
     assert response.status_code == 200
     assert response.json()["status"] == "degraded"
     assert response.json()["database"] == "down"
+
+
+def _client_headers(client_id: str | None = None) -> dict[str, str]:
+    return {"X-Client-ID": client_id or str(uuid4())}
+
+
+def test_sessions_are_scoped_to_the_client(client: TestClient) -> None:
+    owner_headers = _client_headers()
+    other_headers = _client_headers()
+
+    created = client.post("/api/sessions", headers=owner_headers)
+
+    assert created.status_code == 201
+    session_id = created.json()["session_id"]
+    owner_sessions = client.get("/api/sessions", headers=owner_headers)
+    other_sessions = client.get("/api/sessions", headers=other_headers)
+
+    assert [item["session_id"] for item in owner_sessions.json()] == [session_id]
+    assert other_sessions.json() == []
+    assert (
+        client.get(
+            f"/api/sessions/{session_id}/messages",
+            headers=other_headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.delete(
+            f"/api/sessions/{session_id}",
+            headers=other_headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/api/chat",
+            headers=other_headers,
+            json={"session_id": session_id, "question": "What is on the calendar?"},
+        ).status_code
+        == 404
+    )
+
+
+def test_session_endpoints_require_a_client_id(client: TestClient) -> None:
+    response = client.get("/api/sessions")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "VALIDATION_ERROR",
+        "message": "Request validation failed",
+    }
+
+
+def test_chat_response_matches_readme_contract_and_history(
+    client: TestClient,
+) -> None:
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={
+            "session_id": session_id,
+            "question": "What does the academic calendar say?",
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload) == {
+        "message_id",
+        "session_id",
+        "answer",
+        "answer_found",
+        "sources",
+    }
+    assert payload["session_id"] == session_id
+    assert payload["answer_found"] is True
+    assert len(payload["sources"]) == 3
+    assert set(payload["sources"][0]) == {
+        "chunk_id",
+        "document_id",
+        "document_name",
+        "page",
+        "source_url",
+        "publish_date",
+        "snippet",
+        "score",
+    }
+    assert all(len(source["snippet"]) <= 300 for source in payload["sources"])
+
+    history = client.get(
+        f"/api/sessions/{session_id}/messages",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    messages = history.json()["messages"]
+    assert [message["role"] for message in messages] == ["user", "assistant"]
+    assert messages[1]["sources"] == payload["sources"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["", "   ", "x" * 1001],
+)
+def test_chat_rejects_empty_or_overlong_questions(
+    client: TestClient,
+    question: str,
+) -> None:
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"session_id": session_id, "question": question},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "VALIDATION_ERROR",
+        "message": "Request validation failed",
+    }
+
+
+def test_chat_accepts_question_of_exactly_1000_characters(
+    client: TestClient,
+) -> None:
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"session_id": session_id, "question": "x" * 1000},
+    )
+
+    assert response.status_code == 200
+
+
+def test_not_found_answer_has_no_sources(client: TestClient) -> None:
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"session_id": session_id, "question": "What are the hostel fees?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer_found"] is False
+    assert response.json()["sources"] == []
+
+
+def test_provider_failure_does_not_persist_half_a_conversation(
+    client: TestClient,
+    app,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FailingProvider:
+        def answer(self, question: str):
+            raise RuntimeError("provider internals must not reach the client")
+
+    monkeypatch.setattr(app.state, "answer_provider", FailingProvider())
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+
+    response = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"session_id": session_id, "question": "Tell me about the calendar"},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "code": "SERVICE_UNAVAILABLE",
+        "message": "The answer service is temporarily unavailable",
+    }
+    history = client.get(
+        f"/api/sessions/{session_id}/messages",
+        headers=headers,
+    )
+    assert history.status_code == 200
+    assert history.json()["messages"] == []
+
+
+def test_delete_session_removes_its_messages_and_sources(
+    client: TestClient,
+) -> None:
+    headers = _client_headers()
+    session_id = client.post("/api/sessions", headers=headers).json()["session_id"]
+    client.post(
+        "/api/chat",
+        headers=headers,
+        json={"session_id": session_id, "question": "Tell me about the calendar"},
+    )
+
+    deleted = client.delete(f"/api/sessions/{session_id}", headers=headers)
+
+    assert deleted.status_code == 204
+    assert client.get(
+        f"/api/sessions/{session_id}/messages",
+        headers=headers,
+    ).status_code == 404
+    assert client.get("/api/sessions", headers=headers).json() == []
+
+
+def test_cors_preflight_allows_client_id_header(client: TestClient) -> None:
+    response = client.options(
+        "/api/sessions",
+        headers={
+            "Origin": settings.allowed_origins[0],
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-client-id",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "x-client-id" in response.headers["access-control-allow-headers"].lower()
