@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SessionContext } from './SessionContext.js'
 import { api } from '../services/api.js'
 
@@ -13,12 +13,59 @@ function SessionProvider({ children }) {
   const [messages, setMessages] = useState([])
   const [sessionError, setSessionError] = useState('')
   const [isStarting, setIsStarting] = useState(false)
+  const [isSending, setIsSending] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const initializedRef = useRef(false)
+  const creationRef = useRef(null)
+  const startingRef = useRef(false)
+  const sendingRef = useRef(false)
+  const recoveredSessionIdsRef = useRef(new Set())
+  const conversationGenerationRef = useRef(0)
 
   useEffect(() => {
     if (sessionId) {
       window.localStorage.setItem(SESSION_STORAGE_KEY, sessionId)
     } else {
       window.localStorage.removeItem(SESSION_STORAGE_KEY)
+    }
+  }, [sessionId])
+
+  async function createSession() {
+    if (creationRef.current) return creationRef.current
+
+    startingRef.current = true
+    setIsStarting(true)
+    setSessionError('')
+
+    const creation = api
+      .createSession()
+      .then((session) => {
+        conversationGenerationRef.current += 1
+        setSessionId(session.session_id)
+        setMessages([])
+        setChatError('')
+        return session.session_id
+      })
+      .catch((error) => {
+        setSessionError(error.message)
+        return null
+      })
+      .finally(() => {
+        creationRef.current = null
+        startingRef.current = false
+        setIsStarting(false)
+      })
+
+    creationRef.current = creation
+    return creation
+  }
+
+  useEffect(() => {
+    if (initializedRef.current) return
+    initializedRef.current = true
+
+    if (!sessionId) {
+      createSession()
     }
   }, [sessionId])
 
@@ -30,12 +77,22 @@ function SessionProvider({ children }) {
       .getSessionMessages(sessionId)
       .then((history) => {
         if (isCurrent) {
-          setMessages(history.messages)
+          setMessages(Array.isArray(history.messages) ? history.messages : [])
           setSessionError('')
         }
       })
       .catch((error) => {
-        if (isCurrent) setSessionError(error.message)
+        if (!isCurrent) return
+
+        if (error.status === 404 && !recoveredSessionIdsRef.current.has(sessionId)) {
+          recoveredSessionIdsRef.current.add(sessionId)
+          window.localStorage.removeItem(SESSION_STORAGE_KEY)
+          setSessionId(null)
+          setMessages([])
+          createSession()
+        } else {
+          setSessionError(error.message)
+        }
       })
 
     return () => {
@@ -44,16 +101,67 @@ function SessionProvider({ children }) {
   }, [sessionId])
 
   async function startNewChat() {
-    setIsStarting(true)
-    setSessionError('')
+    if (startingRef.current) return
+
+    conversationGenerationRef.current += 1
+    sendingRef.current = false
+    setIsSending(false)
+    setChatError('')
+    await createSession()
+  }
+
+  async function sendMessage(question) {
+    const trimmedQuestion = question.trim()
+    if (!sessionId || !trimmedQuestion || sendingRef.current) return false
+
+    const generation = conversationGenerationRef.current
+    const optimisticMessage = {
+      message_id: `optimistic-${crypto.randomUUID()}`,
+      session_id: sessionId,
+      role: 'user',
+      content: trimmedQuestion,
+      answer_found: null,
+      sources: [],
+    }
+
+    setMessages((current) => [...current, optimisticMessage])
+    setChatError('')
+    sendingRef.current = true
+    setIsSending(true)
+
     try {
-      const session = await api.createSession()
-      setSessionId(session.session_id)
-      setMessages([])
+      const response = await api.sendChatMessage({
+        session_id: sessionId,
+        question: trimmedQuestion,
+      })
+
+      if (generation === conversationGenerationRef.current) {
+        setMessages((current) => [
+          ...current,
+          {
+            message_id: response.message_id,
+            session_id: response.session_id,
+            role: 'assistant',
+            content: response.answer,
+            answer_found: response.answer_found,
+            sources: Array.isArray(response.sources) ? response.sources : [],
+          },
+        ])
+      }
+      return true
     } catch (error) {
-      setSessionError(error.message)
+      if (generation === conversationGenerationRef.current) {
+        setMessages((current) =>
+          current.filter((message) => message.message_id !== optimisticMessage.message_id),
+        )
+        setChatError(error.message || 'Unable to send your question.')
+      }
+      return false
     } finally {
-      setIsStarting(false)
+      if (generation === conversationGenerationRef.current) {
+        sendingRef.current = false
+        setIsSending(false)
+      }
     }
   }
 
@@ -64,7 +172,10 @@ function SessionProvider({ children }) {
         messages,
         sessionError,
         isStarting,
+        isSending,
+        chatError,
         startNewChat,
+        sendMessage,
       }}
     >
       {children}
