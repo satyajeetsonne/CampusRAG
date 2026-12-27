@@ -1,6 +1,6 @@
 """CRUD repository functions for relational application data."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import select
@@ -129,6 +129,7 @@ def create_ingestion_job(
         error_message=error_message,
         started_at=started_at,
         finished_at=finished_at,
+        created_at=datetime.now(timezone.utc),
     )
     session.add(job)
     session.commit()

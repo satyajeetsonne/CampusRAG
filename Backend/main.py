@@ -1,5 +1,6 @@
 from http import HTTPStatus
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -16,6 +17,7 @@ from database.connection import (
     engine as default_database_engine,
 )
 from services.chat_service import AnswerProvider, create_answer_provider
+from services.ingestion_interface import StubIngestionInterface
 from utils.logger import configure_logging, get_logger
 
 configure_logging()
@@ -54,6 +56,10 @@ def create_app(
         if answer_provider is not None
         else create_answer_provider(settings.use_mock_rag)
     )
+    app.state.document_storage_dir = (
+        Path(__file__).resolve().parent / "data" / "raw" / "pdfs"
+    )
+    app.state.ingestion_interface = StubIngestionInterface()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
