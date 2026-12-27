@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     scraper_user_agent: str = "CampusRAG-Student-Project"
     scraper_delay_seconds: float = 2
     app_version: str = "0.1.0"
+    use_mock_rag: bool = True
 
     @property
     def allowed_origins(self) -> list[str]:

@@ -57,7 +57,6 @@ class Document(Base):
     ingestion_jobs: Mapped[list["IngestionJob"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
-    message_sources: Mapped[list["MessageSource"]] = relationship(back_populates="document")
 
 
 class IngestionJob(Base):
@@ -88,6 +87,9 @@ class ChatSession(Base):
     __tablename__ = "chat_sessions"
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    client_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), nullable=False, default=uuid4, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -130,12 +132,13 @@ class MessageSource(Base):
     message_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("chat_messages.id", ondelete="CASCADE"), index=True
     )
-    document_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("documents.id", ondelete="RESTRICT"), index=True
-    )
+    document_id: Mapped[str] = mapped_column(String(255), index=True)
+    document_name: Mapped[str] = mapped_column(String(255))
     chunk_id: Mapped[str] = mapped_column(String(255))
     page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    publish_date: Mapped[date | None] = mapped_column(Date(), nullable=True)
+    snippet: Mapped[str] = mapped_column(String(300), default="")
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     message: Mapped["ChatMessage"] = relationship(back_populates="sources")
-    document: Mapped["Document"] = relationship(back_populates="message_sources")

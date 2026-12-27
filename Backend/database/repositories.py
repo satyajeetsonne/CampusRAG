@@ -175,8 +175,12 @@ def delete_ingestion_job(session: Session, job_id: UUID) -> bool:
     return True
 
 
-def create_session(session: Session) -> ChatSession:
-    chat_session = ChatSession()
+def create_session(
+    session: Session, client_id: UUID | None = None
+) -> ChatSession:
+    chat_session = (
+        ChatSession() if client_id is None else ChatSession(client_id=client_id)
+    )
     session.add(chat_session)
     session.commit()
     session.refresh(chat_session)
@@ -187,8 +191,27 @@ def get_session(session: Session, session_id: UUID) -> ChatSession | None:
     return session.get(ChatSession, session_id)
 
 
+def get_session_for_client(
+    session: Session, session_id: UUID, client_id: UUID
+) -> ChatSession | None:
+    statement = select(ChatSession).where(
+        ChatSession.id == session_id,
+        ChatSession.client_id == client_id,
+    )
+    return session.scalar(statement)
+
+
 def list_sessions(session: Session) -> list[ChatSession]:
     return list(session.scalars(select(ChatSession).order_by(ChatSession.created_at.desc())))
+
+
+def list_sessions_for_client(session: Session, client_id: UUID) -> list[ChatSession]:
+    statement = (
+        select(ChatSession)
+        .where(ChatSession.client_id == client_id)
+        .order_by(ChatSession.created_at.desc())
+    )
+    return list(session.scalars(statement))
 
 
 def update_session(
@@ -282,16 +305,24 @@ def add_message_sources(
     session: Session,
     *,
     message_id: UUID,
-    document_id: UUID,
+    document_id: UUID | str,
     chunk_id: str,
     page: int | None = None,
+    document_name: str = "",
+    source_url: str | None = None,
+    publish_date: date | None = None,
+    snippet: str = "",
     score: float | None = None,
 ) -> MessageSource:
     source = MessageSource(
         message_id=message_id,
-        document_id=document_id,
+        document_id=str(document_id),
+        document_name=document_name,
         chunk_id=chunk_id,
         page=page,
+        source_url=source_url,
+        publish_date=publish_date,
+        snippet=snippet[:300],
         score=score,
     )
     session.add(source)
@@ -317,13 +348,29 @@ def update_message_source(
     source = session.get(MessageSource, source_id)
     if source is None:
         return None
-    allowed = {"message_id", "document_id", "chunk_id", "page", "score"}
+    allowed = {
+        "message_id",
+        "document_id",
+        "document_name",
+        "chunk_id",
+        "page",
+        "source_url",
+        "publish_date",
+        "snippet",
+        "score",
+    }
     unknown = changes.keys() - allowed
     if unknown:
         raise ValueError(f"Unsupported message source fields: {', '.join(sorted(unknown))}")
     if "page" in changes and changes["page"] is not None and changes["page"] < -1:
         raise ValueError("page must be -1 or greater")
     for key, value in changes.items():
+        if key == "document_id":
+            value = str(value)
+        elif key == "snippet":
+            if not isinstance(value, str):
+                raise ValueError("snippet must be a string")
+            value = value[:300]
         setattr(source, key, value)
     session.commit()
     session.refresh(source)

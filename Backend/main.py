@@ -15,13 +15,17 @@ from database.connection import (
     create_tables,
     engine as default_database_engine,
 )
+from services.chat_service import AnswerProvider, create_answer_provider
 from utils.logger import configure_logging, get_logger
 
 configure_logging()
 logger = get_logger(__name__)
 
 
-def create_app(database_engine: Engine | None = None) -> FastAPI:
+def create_app(
+    database_engine: Engine | None = None,
+    answer_provider: AnswerProvider | None = None,
+) -> FastAPI:
     app_database_engine = (
         database_engine if database_engine is not None else default_database_engine
     )
@@ -45,12 +49,17 @@ def create_app(database_engine: Engine | None = None) -> FastAPI:
         if app_database_engine is not None
         else None
     )
+    app.state.answer_provider = (
+        answer_provider
+        if answer_provider is not None
+        else create_answer_provider(settings.use_mock_rag)
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
-        allow_headers=["*"],
+        allow_headers=["*", "X-Client-ID"],
     )
 
     for router in (chat.router, sessions.router, documents.router, health.router):

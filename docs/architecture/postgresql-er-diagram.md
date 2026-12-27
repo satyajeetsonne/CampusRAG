@@ -5,7 +5,6 @@ erDiagram
     DOCUMENTS ||--o{ INGESTION_JOBS : "has"
     CHAT_SESSIONS ||--o{ CHAT_MESSAGES : "contains"
     CHAT_MESSAGES ||--o{ MESSAGE_SOURCES : "cites"
-    DOCUMENTS ||--o{ MESSAGE_SOURCES : "is cited by"
 
     DOCUMENTS {
         uuid id PK
@@ -32,6 +31,7 @@ erDiagram
 
     CHAT_SESSIONS {
         uuid id PK
+        uuid client_id
         datetime created_at
     }
 
@@ -47,9 +47,17 @@ erDiagram
     MESSAGE_SOURCES {
         uuid id PK
         uuid message_id FK
-        uuid document_id FK
+        string document_id
+        string document_name
         string chunk_id
         int page
+        string source_url
+        date publish_date
+        string snippet "max 300 characters"
         float score
     }
 ```
+
+Sessions belong to the anonymous browser client identified by `X-Client-ID`.
+Source citations are self-contained snapshots and do not require a row in
+`DOCUMENTS`; snippets are limited to 300 characters.

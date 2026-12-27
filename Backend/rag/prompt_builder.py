@@ -1,10 +1,7 @@
 """Build a grounded prompt from numbered, page-labelled context chunks."""
 
 from vectorstore.retriever import RetrievedChunk
-
-NO_ANSWER_RESPONSE = (
-    "I could not find enough information about this in the available college documents."
-)
+from utils.responses import NO_ANSWER_RESPONSE
 
 
 def build_prompt(question: str, chunks: list[RetrievedChunk]) -> str:
