@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import SecretStr, StringConstraints
+from pydantic import Field, SecretStr, StringConstraints
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = 120
     database_url: SecretStr | None = None
     test_database_url: SecretStr | None = None
+    max_upload_mb: int = Field(default=25, gt=0)
     cors_origins: Annotated[str, StringConstraints(strip_whitespace=True)] = (
         "http://localhost:5173"
     )
