@@ -15,6 +15,9 @@ function SessionProvider({ children }) {
   const [isStarting, setIsStarting] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [chatError, setChatError] = useState('')
+  const [chatErrorCode, setChatErrorCode] = useState('')
+  const [chatErrorStatus, setChatErrorStatus] = useState(null)
+  const [lastQuestion, setLastQuestion] = useState('')
   const initializedRef = useRef(false)
   const creationRef = useRef(null)
   const startingRef = useRef(false)
@@ -44,6 +47,9 @@ function SessionProvider({ children }) {
         setSessionId(session.session_id)
         setMessages([])
         setChatError('')
+        setChatErrorCode('')
+        setChatErrorStatus(null)
+        setLastQuestion('')
         return session.session_id
       })
       .catch((error) => {
@@ -107,6 +113,9 @@ function SessionProvider({ children }) {
     sendingRef.current = false
     setIsSending(false)
     setChatError('')
+    setChatErrorCode('')
+    setChatErrorStatus(null)
+    setLastQuestion('')
     await createSession()
   }
 
@@ -126,6 +135,9 @@ function SessionProvider({ children }) {
 
     setMessages((current) => [...current, optimisticMessage])
     setChatError('')
+    setChatErrorCode('')
+    setChatErrorStatus(null)
+    setLastQuestion(trimmedQuestion)
     sendingRef.current = true
     setIsSending(true)
 
@@ -155,6 +167,8 @@ function SessionProvider({ children }) {
           current.filter((message) => message.message_id !== optimisticMessage.message_id),
         )
         setChatError(error.message || 'Unable to send your question.')
+        setChatErrorCode(error.code || '')
+        setChatErrorStatus(error.status ?? null)
       }
       return false
     } finally {
@@ -174,6 +188,9 @@ function SessionProvider({ children }) {
         isStarting,
         isSending,
         chatError,
+        chatErrorCode,
+        chatErrorStatus,
+        lastQuestion,
         startNewChat,
         sendMessage,
       }}

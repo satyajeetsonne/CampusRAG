@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
+import LoadingIndicator from './LoadingIndicator.jsx'
 import MessageBubble from './MessageBubble.jsx'
+import SuggestedQuestions from './SuggestedQuestions.jsx'
 
-function MessageList({ messages, isSending }) {
+function MessageList({ messages, isSending, isStarting, onSuggestedQuestion }) {
   const endRef = useRef(null)
 
   useEffect(() => {
@@ -12,22 +14,24 @@ function MessageList({ messages, isSending }) {
     <div className="message-list" role="log" aria-live="polite" aria-relevant="additions">
       {messages.length === 0 ? (
         <div className="chat-empty">
-          <p>Ask a question about campus information.</p>
+          <div>
+            <h2>Welcome to CampusRAG</h2>
+            <p>
+              Ask about college schedules, policies, and academic documents.
+              Answers are limited to the college information available here.
+            </p>
+            <SuggestedQuestions
+              onSelect={onSuggestedQuestion}
+              disabled={isSending || isStarting}
+            />
+          </div>
         </div>
       ) : (
         messages.map((message) => (
           <MessageBubble key={message.message_id} message={message} />
         ))
       )}
-      {isSending && (
-        <div className="message-row assistant-row" aria-label="Assistant is answering">
-          <div className="message-bubble assistant-bubble loading-bubble">
-            <span className="loading-dot" />
-            <span className="loading-dot" />
-            <span className="loading-dot" />
-          </div>
-        </div>
-      )}
+      {isSending && <LoadingIndicator />}
       <div ref={endRef} />
     </div>
   )

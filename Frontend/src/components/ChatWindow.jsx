@@ -1,6 +1,7 @@
 import { useSession } from '../context/useSession.js'
 import MessageList from './MessageList.jsx'
 import MessageInput from './MessageInput.jsx'
+import ErrorMessage from './ErrorMessage.jsx'
 
 function ChatWindow() {
   const {
@@ -9,6 +10,9 @@ function ChatWindow() {
     isStarting,
     isSending,
     chatError,
+    chatErrorCode,
+    chatErrorStatus,
+    lastQuestion,
     startNewChat,
     sendMessage,
   } = useSession()
@@ -30,13 +34,29 @@ function ChatWindow() {
         </button>
       </header>
 
-      {(sessionError || chatError) && (
-        <p className="chat-error" role="alert">
-          {sessionError || chatError}
-        </p>
+      {sessionError && (
+        <ErrorMessage
+          error={{ code: 'SESSION_ERROR', status: 0 }}
+          onRetry={startNewChat}
+        />
+      )}
+      {chatError && (
+        <ErrorMessage
+          error={{ code: chatErrorCode, status: chatErrorStatus }}
+          onRetry={
+            lastQuestion
+              ? () => sendMessage(lastQuestion)
+              : undefined
+          }
+        />
       )}
 
-      <MessageList messages={messages} isSending={isSending} />
+      <MessageList
+        messages={messages}
+        isSending={isSending}
+        isStarting={isStarting}
+        onSuggestedQuestion={sendMessage}
+      />
       <MessageInput
         onSend={sendMessage}
         disabled={isSending || isStarting}
